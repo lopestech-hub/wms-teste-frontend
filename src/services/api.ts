@@ -1,6 +1,8 @@
-// URL da API: usa VITE_API_URL no build; fallback para a VPS atual
+// URL da API: usa VITE_API_URL no build; fallback para a VPS atual.
+// Usa || (nao ??) porque o Dockerfile pode setar a env como string vazia,
+// e "" deve cair no fallback tambem.
 const BASE_URL =
-  import.meta.env.VITE_API_URL ?? 'https://wms-inventario-wms-backend.hp2snf.easypanel.host'
+  import.meta.env.VITE_API_URL || 'https://wms-inventario-wms-backend.hp2snf.easypanel.host'
 
 const TOKEN_KEY = 'wms_admin_token'
 

@@ -7,8 +7,8 @@ RUN npm ci
 
 COPY . .
 
-# URL da API embutida no build (Vite). Opcional: passar --build-arg VITE_API_URL=...
-ARG VITE_API_URL
+# URL da API embutida no build (Vite). Default = VPS atual; pode sobrescrever com --build-arg
+ARG VITE_API_URL=https://wms-inventario-wms-backend.hp2snf.easypanel.host
 ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
