@@ -1,0 +1,67 @@
+// URL da API: usa VITE_API_URL no build; fallback para a VPS atual
+const BASE_URL =
+  import.meta.env.VITE_API_URL ?? 'https://wms-inventario-wms-backend.hp2snf.easypanel.host'
+
+const TOKEN_KEY = 'wms_admin_token'
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+export function setToken(token: string) {
+  localStorage.setItem(TOKEN_KEY, token)
+}
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY)
+}
+
+export interface Usuario {
+  cod_usuario: number
+  nome: string
+  login: string
+  flg_ativo?: boolean
+  dat_criacao?: string
+}
+
+async function authHeaders() {
+  const token = getToken()
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
+
+export async function listarUsuarios(): Promise<Usuario[]> {
+  const res = await fetch(`${BASE_URL}/usuarios`, { headers: await authHeaders() })
+  if (res.status === 401) throw new Error('Sessão expirada. Faça login novamente.')
+  if (!res.ok) throw new Error('Erro ao listar usuários')
+  return res.json()
+}
+
+export async function login(loginUser: string, senha: string): Promise<{ token: string; usuario: Usuario }> {
+  const res = await fetch(`${BASE_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login: loginUser, senha }),
+  })
+  if (!res.ok) throw new Error('Usuário ou senha inválidos')
+  return res.json()
+}
+
+export async function criarUsuario(nome: string, loginUser: string, senha: string): Promise<Usuario> {
+  const token = getToken()
+  const res = await fetch(`${BASE_URL}/auth/criar-usuario`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ nome, login: loginUser, senha }),
+  })
+
+  if (res.status === 401) throw new Error('Sessão expirada. Faça login novamente.')
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error ?? 'Erro ao cadastrar usuário')
+  }
+  return res.json()
+}
