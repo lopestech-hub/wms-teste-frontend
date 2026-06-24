@@ -39,6 +39,39 @@ export async function listarUsuarios(): Promise<Usuario[]> {
   return res.json()
 }
 
+export interface Etiqueta {
+  cod_etiqueta: number
+  cod_produto: string
+  cod_barras: string
+  cod_endereco: number
+  qtd_inventario: string
+  flg_divergencia: boolean
+  etiqueta_wms_erp: boolean
+  inventario: boolean
+  produto: { descricao: string | null; referencia_fabricante: string | null } | null
+  endereco: { endereco_completo: string | null } | null
+}
+
+export async function listarEtiquetas(): Promise<Etiqueta[]> {
+  const res = await fetch(`${BASE_URL}/etiquetas`, { headers: await authHeaders() })
+  if (res.status === 401) throw new Error('Sessão expirada. Faça login novamente.')
+  if (!res.ok) throw new Error('Erro ao listar etiquetas')
+  return res.json()
+}
+
+export async function atualizarMarcacao(
+  codEtiqueta: number,
+  marcacao: { etiqueta_wms_erp?: boolean; inventario?: boolean },
+): Promise<void> {
+  const res = await fetch(`${BASE_URL}/etiquetas/${codEtiqueta}/marcacao`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify(marcacao),
+  })
+  if (res.status === 401) throw new Error('Sessão expirada. Faça login novamente.')
+  if (!res.ok) throw new Error('Erro ao atualizar marcação')
+}
+
 export async function login(loginUser: string, senha: string): Promise<{ token: string; usuario: Usuario }> {
   const res = await fetch(`${BASE_URL}/auth/login`, {
     method: 'POST',
