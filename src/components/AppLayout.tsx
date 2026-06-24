@@ -41,9 +41,9 @@ function NavItem({
 
 export function AppLayout({ admin, paginaAtiva, onNavegar, onLogout, children }: Props) {
   return (
-    <div className="min-h-full flex">
-      {/* sidebar */}
-      <aside className="w-56 flex-shrink-0 border-r border-slate-200 bg-white flex flex-col">
+    <div className="h-screen flex overflow-hidden">
+      {/* sidebar fixa (nao rola com o conteudo) */}
+      <aside className="w-56 flex-shrink-0 border-r border-slate-200 bg-white flex flex-col h-screen">
         {/* marca */}
         <div className="h-14 flex items-center gap-2 px-4 border-b border-slate-200">
           <div className="w-7 h-7 rounded-md bg-marca flex items-center justify-center">
@@ -96,8 +96,8 @@ export function AppLayout({ admin, paginaAtiva, onNavegar, onLogout, children }:
         </div>
       </aside>
 
-      {/* conteudo */}
-      <main className="flex-1 min-w-0">{children}</main>
+      {/* conteudo (rola internamente; a sidebar fica fixa) */}
+      <main className="flex-1 min-w-0 overflow-hidden">{children}</main>
     </div>
   )
 }
