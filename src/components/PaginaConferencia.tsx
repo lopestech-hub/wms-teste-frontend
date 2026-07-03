@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import { listarEtiquetas, atualizarMarcacao, type Etiqueta } from '../services/api'
+import {
+  listarEtiquetas,
+  atualizarMarcacao,
+  atualizarMarcacaoEmLote,
+  type Etiqueta,
+} from '../services/api'
 
 type FiltroTri = 'todos' | 'sim' | 'nao'
+
+// dat_cadastro vem em UTC do banco; converte para o dia em Brasília (UTC-3)
+function diaBrasilia(iso: string) {
+  const data = new Date(new Date(iso).getTime() - 3 * 60 * 60 * 1000)
+  return data.toISOString().slice(0, 10)
+}
 
 // check clicavel das marcacoes
 function CheckMarcacao({ marcado, onToggle }: { marcado: boolean; onToggle: () => void }) {
@@ -73,6 +84,11 @@ export function PaginaConferencia() {
   const [fDivergencia, setFDivergencia] = useState<FiltroTri>('todos')
   const [fWmsErp, setFWmsErp] = useState<FiltroTri>('todos')
   const [fInventario, setFInventario] = useState<FiltroTri>('todos')
+  const [dataDe, setDataDe] = useState('')
+  const [dataAte, setDataAte] = useState('')
+
+  // selecao em lote
+  const [selecionadas, setSelecionadas] = useState<Set<number>>(new Set())
 
   async function carregar() {
     setLoading(true)
@@ -113,13 +129,54 @@ export function PaginaConferencia() {
         } ${e.endereco?.endereco_completo ?? ''} ${e.cod_endereco}`.toLowerCase()
         if (!alvo.includes(q)) return false
       }
+      const diaCadastro = diaBrasilia(e.dat_cadastro)
+      if (dataDe && diaCadastro < dataDe) return false
+      if (dataAte && diaCadastro > dataAte) return false
       return (
         bate(e.flg_divergencia, fDivergencia) &&
         bate(e.etiqueta_wms_erp, fWmsErp) &&
         bate(e.inventario, fInventario)
       )
     })
-  }, [etiquetas, busca, fDivergencia, fWmsErp, fInventario])
+  }, [etiquetas, busca, fDivergencia, fWmsErp, fInventario, dataDe, dataAte])
+
+  // mantem selecionadas so entre os itens que ainda existem na lista
+  const idsFiltradas = useMemo(() => filtradas.map((e) => e.cod_etiqueta), [filtradas])
+  const todasFiltradasSelecionadas =
+    idsFiltradas.length > 0 && idsFiltradas.every((id) => selecionadas.has(id))
+
+  function alternarSelecao(cod: number) {
+    setSelecionadas((prev) => {
+      const novo = new Set(prev)
+      if (novo.has(cod)) novo.delete(cod)
+      else novo.add(cod)
+      return novo
+    })
+  }
+
+  function alternarSelecionarTodas() {
+    setSelecionadas((prev) => {
+      if (todasFiltradasSelecionadas) {
+        const novo = new Set(prev)
+        idsFiltradas.forEach((id) => novo.delete(id))
+        return novo
+      }
+      return new Set([...prev, ...idsFiltradas])
+    })
+  }
+
+  async function marcarSelecionadasEmLote(campo: 'etiqueta_wms_erp' | 'inventario', valor: boolean) {
+    const ids = [...selecionadas]
+    if (ids.length === 0) return
+    const anterior = etiquetas
+    setEtiquetas((prev) => prev.map((e) => (selecionadas.has(e.cod_etiqueta) ? { ...e, [campo]: valor } : e)))
+    try {
+      await atualizarMarcacaoEmLote(ids, { [campo]: valor })
+    } catch {
+      setEtiquetas(anterior)
+      setErro('Não foi possível salvar as marcações em lote. Tente novamente.')
+    }
+  }
 
   async function exportarExcel() {
     // carrega o xlsx sob demanda (mantem o bundle inicial leve)
@@ -136,6 +193,7 @@ export function PaginaConferencia() {
       divergencia: e.flg_divergencia ? 'SIM' : '',
       etiqueta_wms_erp: e.etiqueta_wms_erp ? 'ok' : '',
       inventario: e.inventario ? 'ok' : '',
+      dat_cadastro: diaBrasilia(e.dat_cadastro),
     }))
     const ws = XLSX.utils.json_to_sheet(dados)
     const wb = XLSX.utils.book_new()
@@ -144,7 +202,7 @@ export function PaginaConferencia() {
     XLSX.writeFile(wb, `conferencia-inventario-${hoje}.xlsx`)
   }
 
-  const cols = 'grid-cols-[52px_1fr_140px_104px_60px_92px_80px_80px]'
+  const cols = 'grid-cols-[32px_52px_1fr_140px_104px_60px_92px_80px_80px]'
 
   return (
     <div className="h-full flex flex-col">
@@ -182,10 +240,76 @@ export function PaginaConferencia() {
             className="w-full h-9 pl-9 pr-3 rounded-md border border-slate-300 text-sm outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 transition"
           />
         </div>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-medium text-slate-500">Cadastro</span>
+          <input
+            type="date"
+            value={dataDe}
+            onChange={(e) => setDataDe(e.target.value)}
+            className="h-7 px-2 rounded-md border border-slate-300 text-xs outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 transition"
+          />
+          <span className="text-xs text-slate-400">até</span>
+          <input
+            type="date"
+            value={dataAte}
+            onChange={(e) => setDataAte(e.target.value)}
+            className="h-7 px-2 rounded-md border border-slate-300 text-xs outline-none focus:border-marca focus:ring-2 focus:ring-marca/20 transition"
+          />
+          {(dataDe || dataAte) && (
+            <button
+              onClick={() => {
+                setDataDe('')
+                setDataAte('')
+              }}
+              className="text-xs text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              limpar
+            </button>
+          )}
+        </div>
         <SegFiltro label="Divergência" valor={fDivergencia} onChange={setFDivergencia} />
         <SegFiltro label="WMS/ERP" valor={fWmsErp} onChange={setFWmsErp} />
         <SegFiltro label="Inventário" valor={fInventario} onChange={setFInventario} />
       </div>
+
+      {/* barra de acoes em lote (so aparece com selecao ativa) */}
+      {selecionadas.size > 0 && (
+        <div className="flex-shrink-0 border-b border-slate-200 bg-marca-light px-6 py-2 flex items-center gap-3">
+          <span className="text-sm font-medium text-marca">{selecionadas.size} selecionada(s)</span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => marcarSelecionadasEmLote('etiqueta_wms_erp', true)}
+              className="h-7 px-2.5 rounded-md bg-white border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer transition"
+            >
+              Marcar WMS/ERP
+            </button>
+            <button
+              onClick={() => marcarSelecionadasEmLote('etiqueta_wms_erp', false)}
+              className="h-7 px-2.5 rounded-md bg-white border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer transition"
+            >
+              Desmarcar WMS/ERP
+            </button>
+            <button
+              onClick={() => marcarSelecionadasEmLote('inventario', true)}
+              className="h-7 px-2.5 rounded-md bg-white border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer transition"
+            >
+              Marcar Inventário
+            </button>
+            <button
+              onClick={() => marcarSelecionadasEmLote('inventario', false)}
+              className="h-7 px-2.5 rounded-md bg-white border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer transition"
+            >
+              Desmarcar Inventário
+            </button>
+          </div>
+          <button
+            onClick={() => setSelecionadas(new Set())}
+            className="ml-auto text-xs text-marca hover:text-marca-dark cursor-pointer"
+          >
+            Limpar seleção
+          </button>
+        </div>
+      )}
 
       {/* tabela com scroll e cabecalho fixo */}
       <div className="flex-1 overflow-auto">
@@ -197,6 +321,15 @@ export function PaginaConferencia() {
         <div
           className={`grid ${cols} gap-3 px-6 h-10 items-center bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500 uppercase tracking-wide sticky top-0 z-10`}
         >
+          <span className="flex items-center justify-center">
+            <input
+              type="checkbox"
+              checked={todasFiltradasSelecionadas}
+              onChange={alternarSelecionarTodas}
+              className="w-4 h-4 rounded border-slate-300 text-marca cursor-pointer accent-marca"
+              aria-label="Selecionar todas"
+            />
+          </span>
           <span>Cód</span>
           <span>Produto</span>
           <span>Cód. Barras</span>
@@ -217,8 +350,22 @@ export function PaginaConferencia() {
           filtradas.map((e) => (
             <div
               key={e.cod_etiqueta}
-              className={`grid ${cols} gap-3 px-6 min-h-[48px] py-2 items-center border-b border-slate-100 text-sm hover:bg-slate-50 transition`}
+              className={[
+                'grid',
+                cols,
+                'gap-3 px-6 min-h-[48px] py-2 items-center border-b border-slate-100 text-sm hover:bg-slate-50 transition',
+                selecionadas.has(e.cod_etiqueta) ? 'bg-marca-light' : '',
+              ].join(' ')}
             >
+              <span className="flex items-center justify-center">
+                <input
+                  type="checkbox"
+                  checked={selecionadas.has(e.cod_etiqueta)}
+                  onChange={() => alternarSelecao(e.cod_etiqueta)}
+                  className="w-4 h-4 rounded border-slate-300 text-marca cursor-pointer accent-marca"
+                  aria-label="Selecionar linha"
+                />
+              </span>
               <span className="font-mono text-slate-400 tabular-nums">{e.cod_etiqueta}</span>
               <span className="min-w-0">
                 <span className="block text-slate-900 truncate">

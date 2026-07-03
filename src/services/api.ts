@@ -48,6 +48,7 @@ export interface Etiqueta {
   flg_divergencia: boolean
   etiqueta_wms_erp: boolean
   inventario: boolean
+  dat_cadastro: string
   produto: { descricao: string | null; referencia_fabricante: string | null } | null
   endereco: { endereco_completo: string | null } | null
 }
@@ -70,6 +71,19 @@ export async function atualizarMarcacao(
   })
   if (res.status === 401) throw new Error('Sessão expirada. Faça login novamente.')
   if (!res.ok) throw new Error('Erro ao atualizar marcação')
+}
+
+export async function atualizarMarcacaoEmLote(
+  codEtiquetas: number[],
+  marcacao: { etiqueta_wms_erp?: boolean; inventario?: boolean },
+): Promise<void> {
+  const res = await fetch(`${BASE_URL}/etiquetas/marcacao-lote`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify({ cod_etiquetas: codEtiquetas, ...marcacao }),
+  })
+  if (res.status === 401) throw new Error('Sessão expirada. Faça login novamente.')
+  if (!res.ok) throw new Error('Erro ao atualizar marcações em lote')
 }
 
 export async function login(loginUser: string, senha: string): Promise<{ token: string; usuario: Usuario }> {
